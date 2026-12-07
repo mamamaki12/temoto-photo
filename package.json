@@ -15,5 +15,8 @@
   "devDependencies": {
     "@playwright/test": "1.56.1",
     "axe-core": "4.10.3"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }
