@@ -22,7 +22,7 @@ jobs:
     steps:
       # 手動・自動マージからの起動（workflow_dispatch）では、github.sha が起動した瞬間の prd になる。
       # マージ直後は prd がまだ前のコミットのことがあり、1.36.10 が公開されなかった。ここで取り直す prd は、起動した後の最新の prd
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: prd
       - uses: actions/setup-node@v4
