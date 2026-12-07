@@ -1,9 +1,9 @@
 name: Deploy to GitHub Pages
-# main に入ったとき（または手動実行）に、テストを通ってから GitHub Pages に公開する。
+# prd に入ったとき（または手動実行）に、テストを通ってから GitHub Pages に公開する。
 # 事前に リポジトリの Settings → Pages → Source を「GitHub Actions」にしておく必要がある。
 on:
   push:
-    branches: [main]
+    branches: [prd]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,11 +20,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # 手動・自動マージからの起動（workflow_dispatch）では、github.sha が起動した瞬間の main になる。
-      # マージ直後は main がまだ前のコミットのことがあり、1.36.10 が公開されなかった。ここで取り直す main は、起動した後の最新の main
+      # 手動・自動マージからの起動（workflow_dispatch）では、github.sha が起動した瞬間の prd になる。
+      # マージ直後は prd がまだ前のコミットのことがあり、1.36.10 が公開されなかった。ここで取り直す prd は、起動した後の最新の prd
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: prd
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
