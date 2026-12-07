@@ -1,10 +1,9 @@
 name: Auto-merge
-# PR のテスト（CI）が通ったら、その PR を main に自動でマージし、公開版（GitHub Pages）も更新する。
+# PR のテスト（CI）が通ったら、その PR を main に自動でマージする（公開版は main→prd の PR をマージしたときに更新される）。
 # - 下書き（Draft）の PR と、ほかのリポジトリ（フォーク）からの PR はマージしない
 # - テストしたコミットが PR の最新のときだけマージする（テスト後に新しいコミットが来たら、そのテストを待つ）
 # - 自動でマージしたくない PR には「no-auto-merge」ラベルを付ける
 # - Dependabot が作った PR（依存パッケージの更新）はマージしない（中身を見てから手でマージする）
-# GITHUB_TOKEN でのマージでは main への push のワークフローが動かないので、公開は workflow_dispatch で起動する。
 on:
   workflow_run:
     workflows: [CI]
@@ -12,7 +11,6 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  actions: write
 concurrency:
   group: auto-merge
   cancel-in-progress: false
@@ -43,13 +41,3 @@ jobs:
             if (bad.length) { core.info(`まだ終わっていない・失敗したチェックがあります: ${bad.map((c) => `${c.name}=${c.conclusion ?? c.status}`).join(', ')}`); return; }
             const { data: merged } = await github.rest.pulls.merge({ owner, repo, pull_number: pr.number, sha: run.head_sha, merge_method: 'merge' });
             core.info(`#${pr.number} をマージしました（${merged.sha}）`);
-            // マージの直後は main がまだ前のコミットを指していることがある（#109 で、公開が 1 つ前の版になった）。
-            // main がマージのコミットになったのを確かめてから公開を始める（最大 2 分待つ。pages.yml の側でも main を取り直す）
-            for (let i = 0; i < 24; i++) {
-              const { data: ref } = await github.rest.git.getRef({ owner, repo, ref: 'heads/main' });
-              if (ref.object.sha === merged.sha) break;
-              core.info(`main はまだ ${ref.object.sha.slice(0, 7)}（マージは ${merged.sha.slice(0, 7)}）。5 秒待ちます`);
-              await new Promise((r) => setTimeout(r, 5000));
-            }
-            await github.rest.actions.createWorkflowDispatch({ owner, repo, workflow_id: 'pages.yml', ref: 'main' });
-            core.info('公開版の更新を始めました');
