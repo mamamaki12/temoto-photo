@@ -5,10 +5,13 @@
 function detect() {
   try {
     if (typeof document === 'undefined') return 'srgb';
-    const c = document.createElement('canvas'); c.width = c.height = 1;
+    const c = document.createElement('canvas');
+    c.width = c.height = 1;
     const ctx = c.getContext('2d', { colorSpace: 'display-p3' });
     return ctx?.getContextAttributes?.().colorSpace === 'display-p3' ? 'display-p3' : 'srgb';
-  } catch { return 'srgb'; }
+  } catch {
+    return 'srgb';
+  }
 }
 
 /** この端末で使う色空間（'display-p3' か 'srgb'） */
@@ -21,11 +24,18 @@ export function ctx2d(canvas, opts = {}) {
 
 /** 画素の配列から ImageData を作る（色空間をそろえる。そろえないと Canvas に戻すときに色が変換されてしまう） */
 export function imageData(data, w, h) {
-  return COLOR_SPACE === 'srgb' ? new ImageData(data, w, h) : new ImageData(data, w, h, { colorSpace: COLOR_SPACE });
+  return COLOR_SPACE === 'srgb'
+    ? new ImageData(data, w, h)
+    : new ImageData(data, w, h, { colorSpace: COLOR_SPACE });
 }
 
 /** WebGL の読み込み・描画を同じ色空間にする */
 export function glColorSpace(gl) {
   if (COLOR_SPACE === 'srgb') return;
-  try { if ('unpackColorSpace' in gl) gl.unpackColorSpace = COLOR_SPACE; if ('drawingBufferColorSpace' in gl) gl.drawingBufferColorSpace = COLOR_SPACE; } catch { /* 古いブラウザ */ }
+  try {
+    if ('unpackColorSpace' in gl) gl.unpackColorSpace = COLOR_SPACE;
+    if ('drawingBufferColorSpace' in gl) gl.drawingBufferColorSpace = COLOR_SPACE;
+  } catch {
+    /* 古いブラウザ */
+  }
 }

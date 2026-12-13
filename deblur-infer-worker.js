@@ -15,10 +15,15 @@ self.onmessage = async ({ data }) => {
       // iPhone・iPad: モデルの組み替え（最適化）をしない。読み込みに使うメモリが 157MB → 91MB、1 区画動かして 188MB → 130MB。
       // 速さは同じで、結果の違いは計算の丸めの分だけ（1/100 万ほど）
       const opts = lowMemory(self.navigator) ? { graphOptimizationLevel: 'disabled' } : {};
-      session = await ort.InferenceSession.create(data.model, { executionProviders: ['wasm'], ...opts });
+      session = await ort.InferenceSession.create(data.model, {
+        executionProviders: ['wasm'],
+        ...opts,
+      });
       self.postMessage({ type: 'ready' });
     } else if (data.type === 'run') {
-      const r = await session.run({ input: new ort.Tensor('float32', data.input, [data.n, 3, data.size, data.size]) });
+      const r = await session.run({
+        input: new ort.Tensor('float32', data.input, [data.n, 3, data.size, data.size]),
+      });
       const out = r.output.data;
       self.postMessage({ type: 'out', id: data.id, out }, [out.buffer]);
     }

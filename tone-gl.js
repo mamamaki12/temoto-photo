@@ -53,60 +53,127 @@ export class TonePreviewGL {
   /** 使えない端末（WebGL2 がない・小数のテクスチャを読めない）では例外 */
   constructor() {
     this.canvas = document.createElement('canvas');
-    const gl = this.canvas.getContext('webgl2', { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false, alpha: false });
+    const gl = this.canvas.getContext('webgl2', {
+      premultipliedAlpha: false,
+      preserveDrawingBuffer: true,
+      antialias: false,
+      alpha: false,
+    });
     if (!gl) throw new Error('webgl2');
     glColorSpace(gl);
     this.gl = gl;
-    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+    const sh = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    };
     const p = gl.createProgram();
-    gl.attachShader(p, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FRAG));
-    gl.bindAttribLocation(p, 0, 'aPos'); gl.linkProgram(p);
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, VERT));
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FRAG));
+    gl.bindAttribLocation(p, 0, 'aPos');
+    gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    this.p = p; this.loc = {};
-    for (const n of ['uP', 'uA', 'uB', 'uM', 'uG', 'uMG', 'uFull', 'uH', 'uTone', 'uPerson', 'uGain', 'uWp2', 'uSat', 'uKnee', 'uWb', 'uWbP']) this.loc[n] = gl.getUniformLocation(p, n);
-    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    this.p = p;
+    this.loc = {};
+    for (const n of [
+      'uP',
+      'uA',
+      'uB',
+      'uM',
+      'uG',
+      'uMG',
+      'uFull',
+      'uH',
+      'uTone',
+      'uPerson',
+      'uGain',
+      'uWp2',
+      'uSat',
+      'uKnee',
+      'uWb',
+      'uWbP',
+    ])
+      this.loc[n] = gl.getUniformLocation(p, n);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     this.tex = [0, 1, 2, 3].map(() => {
-      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       return t;
     });
-    this.pv = null; this.grids = null;
+    this.pv = null;
+    this.grids = null;
   }
 
   /** 縮めた輝度・色差（{ w, h, Y, Cb, Cr }）を GPU に送る（同じものなら送らない） */
   setPlanes(pv) {
     if (this.pv === pv) return;
-    const gl = this.gl; const n = pv.w * pv.h; const d = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) { d[i * 4] = pv.Y[i]; d[i * 4 + 1] = pv.Cb[i]; d[i * 4 + 2] = pv.Cr[i]; }
+    const gl = this.gl;
+    const n = pv.w * pv.h;
+    const d = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      d[i * 4] = pv.Y[i];
+      d[i * 4 + 1] = pv.Cb[i];
+      d[i * 4 + 2] = pv.Cr[i];
+    }
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.bindTexture(gl.TEXTURE_2D, this.tex[0]);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, pv.w, pv.h, 0, gl.RGBA, gl.FLOAT, d);
-    this.canvas.width = pv.w; this.canvas.height = pv.h;
+    this.canvas.width = pv.w;
+    this.canvas.height = pv.h;
     this.pv = pv;
   }
 
   /** 明るさの曲線（planTone の結果。null なら明るさは変えない）を当てて描く。描いた Canvas を返す */
   draw(tone) {
-    const gl = this.gl; const L = this.loc; const pv = this.pv;
+    const gl = this.gl;
+    const L = this.loc;
+    const pv = this.pv;
     gl.useProgram(this.p);
-    const one = (t, k, g) => { gl.bindTexture(gl.TEXTURE_2D, this.tex[k]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, g.w, g.h, 0, gl.RED, gl.FLOAT, t); };
+    const one = (t, k, g) => {
+      gl.bindTexture(gl.TEXTURE_2D, this.tex[k]);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, g.w, g.h, 0, gl.RED, gl.FLOAT, t);
+    };
     if (tone) {
       // 明るさの曲線の格子は、曲線が変わったときだけ送る
-      if (this.grids !== tone) { one(tone.a, 1, tone); one(tone.b, 2, tone); if (tone.person) one(tone.person.m, 3, tone.person); this.grids = tone; }
-      gl.uniform2i(L.uG, tone.w, tone.h); gl.uniform2i(L.uMG, tone.person?.w || 1, tone.person?.h || 1);
-      gl.uniform1f(L.uGain, tone.gain); gl.uniform1f(L.uWp2, tone.white * tone.white); gl.uniform1f(L.uSat, tone.sat); gl.uniform1f(L.uKnee, KNEE);
-      gl.uniform3fv(L.uWb, tone.wb); gl.uniform3fv(L.uWbP, tone.wbP);
+      if (this.grids !== tone) {
+        one(tone.a, 1, tone);
+        one(tone.b, 2, tone);
+        if (tone.person) one(tone.person.m, 3, tone.person);
+        this.grids = tone;
+      }
+      gl.uniform2i(L.uG, tone.w, tone.h);
+      gl.uniform2i(L.uMG, tone.person?.w || 1, tone.person?.h || 1);
+      gl.uniform1f(L.uGain, tone.gain);
+      gl.uniform1f(L.uWp2, tone.white * tone.white);
+      gl.uniform1f(L.uSat, tone.sat);
+      gl.uniform1f(L.uKnee, KNEE);
+      gl.uniform3fv(L.uWb, tone.wb);
+      gl.uniform3fv(L.uWbP, tone.wbP);
     }
-    gl.uniform1i(L.uTone, tone ? 1 : 0); gl.uniform1i(L.uPerson, tone?.person ? 1 : 0);
-    gl.uniform2f(L.uFull, pv.w, pv.h); gl.uniform1i(L.uH, pv.h);
-    [L.uP, L.uA, L.uB, L.uM].forEach((u, k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, this.tex[k]); gl.uniform1i(u, k); });
+    gl.uniform1i(L.uTone, tone ? 1 : 0);
+    gl.uniform1i(L.uPerson, tone?.person ? 1 : 0);
+    gl.uniform2f(L.uFull, pv.w, pv.h);
+    gl.uniform1i(L.uH, pv.h);
+    [L.uP, L.uA, L.uB, L.uM].forEach((u, k) => {
+      gl.activeTexture(gl.TEXTURE0 + k);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex[k]);
+      gl.uniform1i(u, k);
+    });
     gl.activeTexture(gl.TEXTURE0);
     gl.viewport(0, 0, pv.w, pv.h);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return this.canvas;
   }
 
-  dispose() { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
+  dispose() {
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
 }

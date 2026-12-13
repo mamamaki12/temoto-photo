@@ -14,7 +14,8 @@ export function limitOrtMemory(mb, scope = globalThis) {
   if (lowMemory(scope.navigator)) scope.ORT_WASM_MAX_PAGES = Math.ceil(mb * 16); // 1 ページ 64KB
 }
 /** AI の失敗が、メモリ不足によるものか */
-export const outOfMemory = (e) => /memory|bad_alloc|no available backend/i.test(String(e?.message || e));
+export const outOfMemory = (e) =>
+  /memory|bad_alloc|no available backend/i.test(String(e?.message || e));
 
 // 重い計算（暗所補正・ブレ補正の AI）に使う Worker の数。端末の CPU の数とメモリに合わせる
 // iPhone・iPad はメモリが少ないので 2 つまで。スマホ（Android）は 4 つまで。

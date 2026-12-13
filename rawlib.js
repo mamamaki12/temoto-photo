@@ -5,10 +5,18 @@ import { developParams, developRegion } from './rawdev.js';
 import { COLOR_SPACE, ctx2d, imageData } from './color.js';
 
 /** LibRaw で現像する RAW（DNG はこれまでどおり raw.js で現像する） */
-export const LIBRAW_RE = /\.(cr2|cr3|crw|nef|nrw|arw|srf|sr2|raf|orf|rw2|pef|srw|3fr|fff|iiq|erf|mef|mos|kdc|dcr|x3f)$/i;
+export const LIBRAW_RE =
+  /\.(cr2|cr3|crw|nef|nrw|arw|srf|sr2|raf|orf|rw2|pef|srw|3fr|fff|iiq|erf|mef|mos|kdc|dcr|x3f)$/i;
 
 /** 16bit・リニア・Rec.2020・撮影時のホワイトバランス。白飛びした所は周りの色となじませる（highlight 2） */
-const OPTIONS = { outputBps: 16, outputColor: 8, gamm: [1, 1], noAutoBright: true, useCameraWb: true, highlight: 2 };
+const OPTIONS = {
+  outputBps: 16,
+  outputColor: 8,
+  gamm: [1, 1],
+  noAutoBright: true,
+  useCameraWb: true,
+  highlight: 2,
+};
 
 /**
  * @param {ArrayBuffer} buffer RAW ファイル（中身はコピーして渡すので、呼び出し側でそのまま使える）
@@ -19,19 +27,28 @@ export async function decodeLibRaw(buffer, { half = false } = {}) {
   const { default: LibRaw } = await import('./vendor/libraw/index.js');
   const raw = new LibRaw();
   try {
-    await raw.open(new Uint8Array(buffer.slice(0)), { ...OPTIONS, halfSize: half, userQual: half ? 0 : 11 });
+    await raw.open(new Uint8Array(buffer.slice(0)), {
+      ...OPTIONS,
+      halfSize: half,
+      userQual: half ? 0 : 11,
+    });
     const meta = await raw.metadata();
     // 画素数に対してファイルが小さすぎる（RAW データが入っていない）ものは、読めたことにしない（中のプレビューを使う）
-    if (!(meta.width > 0 && meta.height > 0) || buffer.byteLength * 4 < meta.width * meta.height) throw new Error('libraw: no raw data');
+    if (!(meta.width > 0 && meta.height > 0) || buffer.byteLength * 4 < meta.width * meta.height)
+      throw new Error('libraw: no raw data');
     const img = await raw.imageData();
-    if (!img?.data || img.colors !== 3 || img.bits !== 16 || !img.width || !img.height) throw new Error('libraw output');
+    if (!img?.data || img.colors !== 3 || img.bits !== 16 || !img.width || !img.height)
+      throw new Error('libraw output');
     const swap = meta.flip === 5 || meta.flip === 6; // 縦位置（LibRaw が回してくれる）
     return {
       lin: { data: img.data, width: img.width, height: img.height },
-      fullW: swap ? meta.height : meta.width, fullH: swap ? meta.width : meta.height,
+      fullW: swap ? meta.height : meta.width,
+      fullH: swap ? meta.width : meta.height,
       model: `${meta.camera_make || ''} ${meta.camera_model || ''}`.trim(),
     };
-  } finally { raw.dispose(); }
+  } finally {
+    raw.dispose();
+  }
 }
 
 /**
@@ -39,9 +56,18 @@ export async function decodeLibRaw(buffer, { half = false } = {}) {
  * 8bit に丸めた残りを canvas.residual に入れておく（GPU で足し戻して、16bit 相当の細かさで編集する）
  */
 export function developToCanvas(lin, rawState, canvas = document.createElement('canvas')) {
-  canvas.width = lin.width; canvas.height = lin.height;
+  canvas.width = lin.width;
+  canvas.height = lin.height;
   const res = new Uint8Array(lin.width * lin.height * 4);
-  const px = developRegion(lin, 0, 0, lin.width, lin.height, developParams(rawState, lin, COLOR_SPACE), res);
+  const px = developRegion(
+    lin,
+    0,
+    0,
+    lin.width,
+    lin.height,
+    developParams(rawState, lin, COLOR_SPACE),
+    res,
+  );
   ctx2d(canvas).putImageData(imageData(px, lin.width, lin.height), 0, 0);
   canvas.residual = { width: lin.width, height: lin.height, data: res };
   return canvas;
@@ -54,10 +80,16 @@ export function developToCanvas(lin, rawState, canvas = document.createElement('
 export function pixelSource(lin, rawState) {
   const p = developParams(rawState, lin, COLOR_SPACE);
   return {
-    width: lin.width, height: lin.height,
+    width: lin.width,
+    height: lin.height,
     region: (x, y, w, h) => developRegion(lin, x, y, w, h, p),
     /** 8bit の画素と、丸めた残り */
-    regionHi: (x, y, w, h) => { const res = new Uint8Array(w * h * 4); return { px: developRegion(lin, x, y, w, h, p, res), res }; },
-    close() { lin.data = null; },
+    regionHi: (x, y, w, h) => {
+      const res = new Uint8Array(w * h * 4);
+      return { px: developRegion(lin, x, y, w, h, p, res), res };
+    },
+    close() {
+      lin.data = null;
+    },
   };
 }

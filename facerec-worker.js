@@ -14,7 +14,9 @@ async function init() {
   ort.env.wasm.numThreads = 1;
   const res = await fetch(new URL('./vendor/facerec/sface-int8.onnx', import.meta.url));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  session = await ort.InferenceSession.create(new Uint8Array(await res.arrayBuffer()), { executionProviders: ['wasm'] });
+  session = await ort.InferenceSession.create(new Uint8Array(await res.arrayBuffer()), {
+    executionProviders: ['wasm'],
+  });
   return session;
 }
 
@@ -23,8 +25,14 @@ self.onmessage = async ({ data }) => {
   try {
     const s = await init();
     const embs = [];
-    for (const x of data.inputs) embs.push(normalize((await s.run({ data: new ort.Tensor('float32', x, [1, 3, REC, REC]) })).fc1.data));
-    self.postMessage({ type: 'result', embs }, embs.map((e) => e.buffer));
+    for (const x of data.inputs)
+      embs.push(
+        normalize((await s.run({ data: new ort.Tensor('float32', x, [1, 3, REC, REC]) })).fc1.data),
+      );
+    self.postMessage(
+      { type: 'result', embs },
+      embs.map((e) => e.buffer),
+    );
   } catch (error) {
     self.postMessage({ type: 'error', message: error?.message || String(error) });
   }

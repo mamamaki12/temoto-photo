@@ -26,8 +26,16 @@ function swVersion(sw) {
   return new Promise((res) => {
     const ch = new MessageChannel();
     const t = setTimeout(() => res(null), 1500);
-    ch.port1.onmessage = (e) => { clearTimeout(t); res(e.data?.version || null); };
-    try { sw.postMessage({ type: 'version' }, [ch.port2]); } catch { clearTimeout(t); res(null); }
+    ch.port1.onmessage = (e) => {
+      clearTimeout(t);
+      res(e.data?.version || null);
+    };
+    try {
+      sw.postMessage({ type: 'version' }, [ch.port2]);
+    } catch {
+      clearTimeout(t);
+      res(null);
+    }
   });
 }
 
@@ -36,7 +44,12 @@ function settle(sw, ms = 20000) {
   if (!sw || sw.state === 'activated' || sw.state === 'redundant') return Promise.resolve();
   return new Promise((res) => {
     const t = setTimeout(res, ms);
-    sw.addEventListener('statechange', () => { if (sw.state === 'activated' || sw.state === 'redundant') { clearTimeout(t); res(); } });
+    sw.addEventListener('statechange', () => {
+      if (sw.state === 'activated' || sw.state === 'redundant') {
+        clearTimeout(t);
+        res();
+      }
+    });
   });
 }
 
@@ -57,14 +70,20 @@ export async function checkUpdate({ force = false } = {}) {
   if (ready) return 'ready';
   if (!force && Date.now() - lastCheck < CHECK_EVERY) return 'latest';
   lastCheck = Date.now();
-  try { await reg.update(); } catch { return 'offline'; }
+  try {
+    await reg.update();
+  } catch {
+    return 'offline';
+  }
   await compare();
   return ready ? 'ready' : 'latest';
 }
 
 /** 新しい版で読み込み直す（編集は保存してから） */
 export function applyUpdate() {
-  try { beforeReload(); } catch {}
+  try {
+    beforeReload();
+  } catch {}
   location.reload();
 }
 
@@ -78,19 +97,36 @@ export function initUpdate(version, { flush } = {}) {
   const sw = navigator.serviceWorker;
   const hadController = !!sw.controller;
   // 新しい sw.js が有効になった（このページは古い版のまま）。初めて開いたとき（前の Service Worker がない）は除く
-  sw.addEventListener('controllerchange', () => { if (hadController) compare(); });
-  sw.register(new URL('./sw.js', import.meta.url), { scope: new URL('./', import.meta.url).pathname, updateViaCache: 'none' })
-    .then((r) => { reg = r; lastCheck = Date.now(); return compare(); })
+  sw.addEventListener('controllerchange', () => {
+    if (hadController) compare();
+  });
+  sw.register(new URL('./sw.js', import.meta.url), {
+    scope: new URL('./', import.meta.url).pathname,
+    updateViaCache: 'none',
+  })
+    .then((r) => {
+      reg = r;
+      lastCheck = Date.now();
+      return compare();
+    })
     .catch(() => {});
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate().catch(() => {}); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkUpdate().catch(() => {});
+  });
 }
 
 function updateSvg() {
   const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'update-svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'update-svg');
   const p = document.createElementNS(SVG_NS, 'path');
   p.setAttribute('d', 'M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5');
-  p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+  p.setAttribute('fill', 'none');
+  p.setAttribute('stroke', 'currentColor');
+  p.setAttribute('stroke-width', '2');
+  p.setAttribute('stroke-linecap', 'round');
+  p.setAttribute('stroke-linejoin', 'round');
   svg.append(p);
   return svg;
 }
@@ -103,26 +139,52 @@ function updateSvg() {
 export function updateButton(toast, { withLabel = false } = {}) {
   const label = h('span', { class: 'update-label lbl' });
   // メニューの中では、スマホは短い文字（data-short。styles の .ib）。元の文字は読み上げ用に残す
-  const b = h('button', { type: 'button', class: withLabel ? 'app-update labeled ib' : 'app-update' }, h('span', { class: 'update-icon' }, updateSvg()), h('span', { class: 'update-dot', 'aria-hidden': 'true' }), withLabel ? label : null);
+  const b = h(
+    'button',
+    { type: 'button', class: withLabel ? 'app-update labeled ib' : 'app-update' },
+    h('span', { class: 'update-icon' }, updateSvg()),
+    h('span', { class: 'update-dot', 'aria-hidden': 'true' }),
+    withLabel ? label : null,
+  );
   const sync = () => {
-    const tip = ready ? '新しい版があります（押すと更新）' : `アプリの更新を確認（今の版 ${pageVersion}）`;
+    const tip = ready
+      ? '新しい版があります（押すと更新）'
+      : `アプリの更新を確認（今の版 ${pageVersion}）`;
     label.textContent = ready ? '新しい版に更新' : `アプリの更新を確認（${pageVersion}）`;
-    b.setAttribute('aria-label', tip); b.title = tip; b.classList.toggle('has-update', ready);
+    b.setAttribute('aria-label', tip);
+    b.title = tip;
+    b.classList.toggle('has-update', ready);
     if (withLabel) b.dataset.short = ready ? '更新する' : '更新';
   };
   sync();
   // 画面から消えたボタンは、知らせる先から外す
   for (const f of subs) if (f.button && !f.button.isConnected) subs.delete(f);
-  sync.button = b; subs.add(sync);
+  sync.button = b;
+  subs.add(sync);
   b.addEventListener('click', async () => {
-    if (ready) { applyUpdate(); return; }
-    if (!reg) { toast(location.protocol === 'file:' ? 'ファイルから開いているので、更新はありません' : 'このブラウザでは更新を確認できません'); return; }
-    b.disabled = true; b.classList.add('checking');
+    if (ready) {
+      applyUpdate();
+      return;
+    }
+    if (!reg) {
+      toast(
+        location.protocol === 'file:'
+          ? 'ファイルから開いているので、更新はありません'
+          : 'このブラウザでは更新を確認できません',
+      );
+      return;
+    }
+    b.disabled = true;
+    b.classList.add('checking');
     toast('新しい版を確認しています…');
     const r = await checkUpdate({ force: true }).catch(() => 'offline');
-    b.disabled = false; b.classList.remove('checking');
-    if (r === 'ready') { toast('新しい版に更新します'); setTimeout(applyUpdate, 400); }
-    else if (r === 'offline') toast('確認できませんでした（インターネットにつながっているか確かめてください）');
+    b.disabled = false;
+    b.classList.remove('checking');
+    if (r === 'ready') {
+      toast('新しい版に更新します');
+      setTimeout(applyUpdate, 400);
+    } else if (r === 'offline')
+      toast('確認できませんでした（インターネットにつながっているか確かめてください）');
     else toast(`最新の版です（${pageVersion}）`);
   });
   return b;
@@ -131,9 +193,22 @@ export function updateButton(toast, { withLabel = false } = {}) {
 /** 新しい版が入ったら、画面の下に「更新」を出す（どの画面でも） */
 function showBanner() {
   if (document.querySelector('.update-bar')) return;
-  const bar = h('div', { class: 'update-bar', role: 'status' },
+  const bar = h(
+    'div',
+    { class: 'update-bar', role: 'status' },
     h('span', {}, '新しい版があります'),
     h('button', { type: 'button', class: 'primary', onclick: applyUpdate }, '更新'),
-    h('button', { type: 'button', class: 'update-later', 'aria-label': 'あとで', title: 'あとで', onclick: () => bar.remove() }, '×'));
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'update-later',
+        'aria-label': 'あとで',
+        title: 'あとで',
+        onclick: () => bar.remove(),
+      },
+      '×',
+    ),
+  );
   document.body.append(bar);
 }

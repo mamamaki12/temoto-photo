@@ -26,11 +26,15 @@ export function crispWeights(alpha, w, h, parts) {
   const out = new Uint8ClampedArray(w * h);
   let skin = null;
   if (parts) {
-    const n = parts.w * parts.h; const s = new Float32Array(n);
+    const n = parts.w * parts.h;
+    const s = new Float32Array(n);
     for (let i = 0; i < n; i++) s[i] = Math.min(1, parts.parts[2 * n + i] + parts.parts[3 * n + i]);
     skin = resizeMap(s, parts.w, parts.h, w, h);
   }
-  for (let i = 0; i < w * h; i++) { const a = Math.min(1, Math.max(0, (alpha[i] - BACK) / (1 - BACK))); out[i] = Math.round(255 * a * (1 - (skin ? skin[i] : 0) * (1 - SKIN))); }
+  for (let i = 0; i < w * h; i++) {
+    const a = Math.min(1, Math.max(0, (alpha[i] - BACK) / (1 - BACK)));
+    out[i] = Math.round(255 * a * (1 - (skin ? skin[i] : 0) * (1 - SKIN)));
+  }
   return out;
 }
 
@@ -42,20 +46,45 @@ export function crispWeights(alpha, w, h, parts) {
  * @param {{width:number,height:number,data:Uint8ClampedArray}} map 重み（0〜255）
  */
 export function applyDetailMap(data, rows, at, res, map, amount = 1) {
-  const { fullW: FW, fullH: FH } = at; const { width: w, height: h, data: R } = res; const { width: mw, height: mh, data: M } = map;
-  const sx = w / FW; const sy = h / FH; const mx = mw / FW; const my = mh / FH;
+  const { fullW: FW, fullH: FH } = at;
+  const { width: w, height: h, data: R } = res;
+  const { width: mw, height: mh, data: M } = map;
+  const sx = w / FW;
+  const sy = h / FH;
+  const mx = mw / FW;
+  const my = mh / FH;
   for (let y = 0; y < rows; y++) {
     const Y = at.y0 + y;
-    const fy = Math.min(h - 1, Math.max(0, (Y + 0.5) * sy - 0.5)); const ya = Math.floor(fy); const yb = Math.min(h - 1, ya + 1); const ty = fy - ya;
-    const gy = Math.min(mh - 1, Math.max(0, (Y + 0.5) * my - 0.5)); const ma = Math.floor(gy); const mb = Math.min(mh - 1, ma + 1); const tym = gy - ma;
+    const fy = Math.min(h - 1, Math.max(0, (Y + 0.5) * sy - 0.5));
+    const ya = Math.floor(fy);
+    const yb = Math.min(h - 1, ya + 1);
+    const ty = fy - ya;
+    const gy = Math.min(mh - 1, Math.max(0, (Y + 0.5) * my - 0.5));
+    const ma = Math.floor(gy);
+    const mb = Math.min(mh - 1, ma + 1);
+    const tym = gy - ma;
     for (let x = 0; x < FW; x++) {
-      const gx = Math.min(mw - 1, Math.max(0, (x + 0.5) * mx - 0.5)); const na = Math.floor(gx); const nb = Math.min(mw - 1, na + 1); const txm = gx - na;
-      const u = M[ma * mw + na] + (M[ma * mw + nb] - M[ma * mw + na]) * txm; const wt = (u + (M[mb * mw + na] + (M[mb * mw + nb] - M[mb * mw + na]) * txm - u) * tym) / 255 * amount;
+      const gx = Math.min(mw - 1, Math.max(0, (x + 0.5) * mx - 0.5));
+      const na = Math.floor(gx);
+      const nb = Math.min(mw - 1, na + 1);
+      const txm = gx - na;
+      const u = M[ma * mw + na] + (M[ma * mw + nb] - M[ma * mw + na]) * txm;
+      const wt =
+        ((u + (M[mb * mw + na] + (M[mb * mw + nb] - M[mb * mw + na]) * txm - u) * tym) / 255) *
+        amount;
       if (wt < 0.002) continue;
-      const fx = Math.min(w - 1, Math.max(0, (x + 0.5) * sx - 0.5)); const xa = Math.floor(fx); const xb = Math.min(w - 1, xa + 1); const tx = fx - xa;
-      const a = (ya * w + xa) * 3; const b = (ya * w + xb) * 3; const c = (yb * w + xa) * 3; const d = (yb * w + xb) * 3; const i = (y * FW + x) * 4;
+      const fx = Math.min(w - 1, Math.max(0, (x + 0.5) * sx - 0.5));
+      const xa = Math.floor(fx);
+      const xb = Math.min(w - 1, xa + 1);
+      const tx = fx - xa;
+      const a = (ya * w + xa) * 3;
+      const b = (ya * w + xb) * 3;
+      const c = (yb * w + xa) * 3;
+      const d = (yb * w + xb) * 3;
+      const i = (y * FW + x) * 4;
       for (let k = 0; k < 3; k++) {
-        const t = R[a + k] + (R[b + k] - R[a + k]) * tx; const v = t + (R[c + k] + (R[d + k] - R[c + k]) * tx - t) * ty;
+        const t = R[a + k] + (R[b + k] - R[a + k]) * tx;
+        const v = t + (R[c + k] + (R[d + k] - R[c + k]) * tx - t) * ty;
         data[i + k] = Math.min(255, Math.max(0, Math.round(data[i + k] + v * wt)));
       }
     }
