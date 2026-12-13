@@ -27,30 +27,59 @@ let worker = null; // AI を読み込んだ Worker は使い回す（読み込�
  *   denoise: AI に渡す前に、縮めた絵のノイズを取る（ノイズ軽減を使っていない写真。ざらつきを AI がブレと見て格子を作るのを防ぐ）
  */
 /** ブレ補正の AI を片付けて、メモリを空ける（顔専用 AI のような大きな AI を動かす前に。次に使うときは読み込み直す） */
-export function releaseDeblur() { worker?.terminate(); worker = null; }
+export function releaseDeblur() {
+  worker?.terminate();
+  worker = null;
+}
 
-export async function deblurResidualFor(image, W, H, origW, origH, { onProgress = () => {}, onHint = () => {}, signal, denoise = false } = {}) {
+export async function deblurResidualFor(
+  image,
+  W,
+  H,
+  origW,
+  origH,
+  { onProgress = () => {}, onHint = () => {}, signal, denoise = false } = {},
+) {
   if (signal?.aborted) throw abortError();
   const { width: w, height: h } = deblurSize(origW || W, origH || H);
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const x = ctx2d(c, { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(image, 0, 0, W, H, 0, 0, w, h);
-  const px = x.getImageData(0, 0, w, h, { colorSpace: COLOR_SPACE }).data; c.width = 0; c.height = 0;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const x = ctx2d(c, { willReadFrequently: true });
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(image, 0, 0, W, H, 0, 0, w, h);
+  const px = x.getImageData(0, 0, w, h, { colorSpace: COLOR_SPACE }).data;
+  c.width = 0;
+  c.height = 0;
   // 人物と肌の地図（ブレ補正を人物だけに、肌のなめらかな所は弱く。暗所補正・髪服くっきりと同じ AI。使えなければ全体に）
   const sp = smallPixels(image, W, H);
   const person = await personSeg(sp);
-  const parts = person ? await segParts({ width: sp.width, height: sp.height, data: sp.data }) : null;
+  const parts = person
+    ? await segParts({ width: sp.width, height: sp.height, data: sp.data })
+    : null;
   if (signal?.aborted) throw abortError();
   const rgb = new Float32Array(w * h * 3);
-  for (let i = 0; i < w * h; i++) { rgb[i * 3] = px[i * 4] / 255; rgb[i * 3 + 1] = px[i * 4 + 1] / 255; rgb[i * 3 + 2] = px[i * 4 + 2] / 255; }
-  if (!worker) worker = new Worker(new URL('./deblur-worker.js', import.meta.url), { type: 'module' });
+  for (let i = 0; i < w * h; i++) {
+    rgb[i * 3] = px[i * 4] / 255;
+    rgb[i * 3 + 1] = px[i * 4 + 1] / 255;
+    rgb[i * 3 + 2] = px[i * 4 + 2] / 255;
+  }
+  if (!worker)
+    worker = new Worker(new URL('./deblur-worker.js', import.meta.url), { type: 'module' });
   const wk = worker;
   return new Promise((resolve, reject) => {
     const done = (err, res) => {
-      wk.onmessage = null; wk.onerror = null; signal?.removeEventListener('abort', onAbort);
+      wk.onmessage = null;
+      wk.onerror = null;
+      signal?.removeEventListener('abort', onAbort);
       // iPhone・iPad では、終わったら AI を片付ける（次の段の計算・顔 AI とメモリを取り合わないように。次に使うときは読み込み直す）
-      if (err || lowMemory()) { wk.terminate(); if (worker === wk) worker = null; }
+      if (err || lowMemory()) {
+        wk.terminate();
+        if (worker === wk) worker = null;
+      }
       onHint('');
-      if (err) reject(err); else resolve(res);
+      if (err) reject(err);
+      else resolve(res);
     };
     const onAbort = () => done(abortError());
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -61,13 +90,28 @@ export async function deblurResidualFor(image, W, H, origW, origH, { onProgress 
         // AI の準備（読み込んだ後の、GPU・CPU の起動。iPhone では 1 分近くかかることがある）の間は、そう伝える
         if (m.phase === 'init') onHint('ブレ補正の AI を準備しています');
         else if (m.phase === 'run' && m.t > 0) onHint('');
-        onProgress(m.phase === 'load' ? 0.1 * m.t : m.phase === 'init' ? 0.1 : m.phase === 'denoise' ? 0.1 + d * m.t : 0.1 + d + (0.9 - d) * m.t);
-      }
-      else if (m.type === 'result') done(null, m.res);
+        onProgress(
+          m.phase === 'load'
+            ? 0.1 * m.t
+            : m.phase === 'init'
+              ? 0.1
+              : m.phase === 'denoise'
+                ? 0.1 + d * m.t
+                : 0.1 + d + (0.9 - d) * m.t,
+        );
+      } else if (m.type === 'result') done(null, m.res);
       else if (m.type === 'error') done(new Error(m.message));
     };
-    wk.onerror = () => done(new Error('ブレ補正の AI を開始・実行できませんでした（端末のメモリが足りない可能性があります）'));
-    wk.postMessage({ type: 'run', small: { width: w, height: h, data: rgb }, denoise, person, parts }, [rgb.buffer]);
+    wk.onerror = () =>
+      done(
+        new Error(
+          'ブレ補正の AI を開始・実行できませんでした（端末のメモリが足りない可能性があります）',
+        ),
+      );
+    wk.postMessage(
+      { type: 'run', small: { width: w, height: h, data: rgb }, denoise, person, parts },
+      [rgb.buffer],
+    );
   });
 }
 
@@ -83,8 +127,11 @@ export function finishBand(data, rows, at, { res, amount, grain, face = null }) 
 
 /** 写真（Canvas）にブレ補正の差分と細かい粒を足して、新しい Canvas を返す */
 export async function finishCanvas(image, W, H, opts, { signal } = {}) {
-  const out = document.createElement('canvas'); out.width = W; out.height = H;
-  const x = ctx2d(out, { willReadFrequently: true }); x.drawImage(image, 0, 0, W, H);
+  const out = document.createElement('canvas');
+  out.width = W;
+  out.height = H;
+  const x = ctx2d(out, { willReadFrequently: true });
+  x.drawImage(image, 0, 0, W, H);
   const rows = Math.max(16, Math.floor(2_000_000 / W));
   for (let y = 0; y < H; y += rows) {
     if (signal?.aborted) throw abortError();

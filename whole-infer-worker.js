@@ -20,7 +20,13 @@ self.onmessage = async ({ data }) => {
       }
       self.postMessage({ type: 'ready' });
     } else if (data.type === 'run') {
-      const out = data.out || (await session.run({ input: new ort.Tensor('float32', data.input, [1, 3, TILE_IN, TILE_IN]) })).output.data;
+      const out =
+        data.out ||
+        (
+          await session.run({
+            input: new ort.Tensor('float32', data.input, [1, 3, TILE_IN, TILE_IN]),
+          })
+        ).output.data;
       const part = tileResidual(out, 0, data.reg, data.rect);
       self.postMessage({ type: 'out', id: data.id, out: part }, [part.buffer]);
     }

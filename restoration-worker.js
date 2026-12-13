@@ -1,5 +1,11 @@
 import { restoreLinear } from './restoration.js';
-import { denoiseBand, finishBand, keepBand, previewPlanes, tonePreview } from './restoration-lowlight.js';
+import {
+  denoiseBand,
+  finishBand,
+  keepBand,
+  previewPlanes,
+  tonePreview,
+} from './restoration-lowlight.js';
 import { deconvResidual } from './deblur.js';
 import { personAlpha, computeBokeh, autoRadius } from './bokeh.js';
 
@@ -21,7 +27,9 @@ self.onmessage = async ({ data }) => {
     try {
       const prog = (t) => self.postMessage({ type: 'progress', id: data.id, t });
       const c = data.cached;
-      const d = c ? { ...c, Y: Float32Array.from(c.Y) } : denoiseBand(data.band, data.at, data.options, prog);
+      const d = c
+        ? { ...c, Y: Float32Array.from(c.Y) }
+        : denoiseBand(data.band, data.at, data.options, prog);
       const at = c ? c.at : data.at;
       const keep = c || (data.keep && d.Y0 ? keepBand(d, at) : null);
       const out = finishBand(d, at, data.options, prog);
@@ -44,9 +52,12 @@ self.onmessage = async ({ data }) => {
   // 背景のぼかし（bokeh-photo.js から。4 分の 1 に縮めた写真と人物・奥行きの地図）
   if (data.type === 'bokeh') {
     try {
-      const alpha = personAlpha(data.rgba, data.w, data.h, data.person, data.depth); self.postMessage({ type: 'progress', t: 0.2 });
+      const alpha = personAlpha(data.rgba, data.w, data.h, data.person, data.depth);
+      self.postMessage({ type: 'progress', t: 0.2 });
       const auto = autoRadius(Math.max(data.w, data.h), data.face, data.person);
-      const bokeh = computeBokeh(data.rgba, data.w, data.h, alpha, auto.r, (t) => self.postMessage({ type: 'progress', t: 0.2 + 0.8 * t }));
+      const bokeh = computeBokeh(data.rgba, data.w, data.h, alpha, auto.r, (t) =>
+        self.postMessage({ type: 'progress', t: 0.2 + 0.8 * t }),
+      );
       bokeh.auto = auto;
       self.postMessage({ type: 'result', bokeh }, [bokeh.bg.buffer, bokeh.alpha.buffer]);
     } catch (error) {

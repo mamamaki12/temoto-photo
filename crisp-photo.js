@@ -15,41 +15,70 @@ const abortError = () => new DOMException('処理を中止しました', 'AbortE
  */
 export async function crispMapFor(image, W, H, { signal } = {}) {
   if (signal?.aborted) throw abortError();
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = ctx2d(c, { willReadFrequently: true }); x.drawImage(image, 0, 0, W, H);
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const x = ctx2d(c, { willReadFrequently: true });
+  x.drawImage(image, 0, 0, W, H);
   const small = smallPixels(c, W, H);
   const person = await personSeg(small);
   if (signal?.aborted) throw abortError();
-  if (!person) { c.width = 0; c.height = 0; return null; }
+  if (!person) {
+    c.width = 0;
+    c.height = 0;
+    return null;
+  }
   const parts = await segParts({ width: small.width, height: small.height, data: small.data });
   if (signal?.aborted) throw abortError();
-  const w = Math.max(1, Math.round(W / SCALE)); const h = Math.max(1, Math.round(H / SCALE));
-  const s = document.createElement('canvas'); s.width = w; s.height = h;
-  const sx = ctx2d(s, { willReadFrequently: true }); sx.imageSmoothingQuality = 'high'; sx.drawImage(c, 0, 0, w, h);
-  c.width = 0; c.height = 0;
-  const img = sx.getImageData(0, 0, w, h, { colorSpace: COLOR_SPACE }); s.width = 0; s.height = 0;
-  const worker = new Worker(new URL('./restoration-worker.js', import.meta.url), { type: 'module' });
+  const w = Math.max(1, Math.round(W / SCALE));
+  const h = Math.max(1, Math.round(H / SCALE));
+  const s = document.createElement('canvas');
+  s.width = w;
+  s.height = h;
+  const sx = ctx2d(s, { willReadFrequently: true });
+  sx.imageSmoothingQuality = 'high';
+  sx.drawImage(c, 0, 0, w, h);
+  c.width = 0;
+  c.height = 0;
+  const img = sx.getImageData(0, 0, w, h, { colorSpace: COLOR_SPACE });
+  s.width = 0;
+  s.height = 0;
+  const worker = new Worker(new URL('./restoration-worker.js', import.meta.url), {
+    type: 'module',
+  });
   try {
     const alpha = await new Promise((resolve, reject) => {
       const onAbort = () => reject(abortError());
       signal?.addEventListener('abort', onAbort, { once: true });
       worker.onmessage = ({ data: m }) => {
-        if (m.type === 'result') { signal?.removeEventListener('abort', onAbort); resolve(m.alpha); } else if (m.type === 'error') reject(new Error(m.message));
+        if (m.type === 'result') {
+          signal?.removeEventListener('abort', onAbort);
+          resolve(m.alpha);
+        } else if (m.type === 'error') reject(new Error(m.message));
       };
       worker.onerror = (e) => reject(new Error(e.message || 'worker'));
-      worker.postMessage({ type: 'alpha', rgba: img.data, w, h, person: { m: person.m, w: person.w, h: person.h } }, [img.data.buffer]);
+      worker.postMessage(
+        { type: 'alpha', rgba: img.data, w, h, person: { m: person.m, w: person.w, h: person.h } },
+        [img.data.buffer],
+      );
     });
     return { width: w, height: h, data: crispWeights(alpha, w, h, parts) };
-  } finally { worker.terminate(); }
+  } finally {
+    worker.terminate();
+  }
 }
 
 /** 編集用の大きさの写真に、全体 AI の差分を重みの地図で足した新しい Canvas */
 export async function crispCanvas(image, W, H, res, map, amount) {
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = ctx2d(c, { willReadFrequently: true }); x.drawImage(image, 0, 0, W, H);
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const x = ctx2d(c, { willReadFrequently: true });
+  x.drawImage(image, 0, 0, W, H);
   const rows = Math.max(16, Math.floor(2_000_000 / W));
   for (let y = 0; y < H; y += rows) {
-    const n = Math.min(rows, H - y); const d = x.getImageData(0, y, W, n, { colorSpace: COLOR_SPACE });
+    const n = Math.min(rows, H - y);
+    const d = x.getImageData(0, y, W, n, { colorSpace: COLOR_SPACE });
     applyDetailMap(d.data, n, { y0: y, fullW: W, fullH: H }, res, map, amount);
     x.putImageData(d, 0, y);
     await later();
@@ -64,7 +93,8 @@ export async function crispCanvas(image, W, H, res, map, amount) {
 export async function mergeCrispFull(read, write, res, map, amount, W, H) {
   const rows = Math.max(16, Math.floor(2_000_000 / W));
   for (let y = 0; y < H; y += rows) {
-    const n = Math.min(rows, H - y); const data = read(0, y, W, n);
+    const n = Math.min(rows, H - y);
+    const data = read(0, y, W, n);
     applyDetailMap(data, n, { y0: y, fullW: W, fullH: H }, res, map, amount);
     write(0, y, W, n, data);
     await later();
