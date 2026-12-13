@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+.next/
+coverage/
+package-lock.json
+*.min.js
+*.model.json
+vendor/
+*.wasm.js

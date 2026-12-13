@@ -100,3 +100,7 @@ db.js ui.js lib.js   保存・画面部品・共通の小さな部品
 ```
 
 [happy_ideas](https://github.com/mamamaki12/happy_ideas) の製品版の1つとして作ったものを、単体で使えるように切り出したリポジトリです。
+
+## 利用について
+
+無断転載・再配布不可。
